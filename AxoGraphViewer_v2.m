@@ -9,7 +9,7 @@ function AxoGraphViewer_v2()
     % =========================================================================
     % USER CONFIGURATION: Set your default data directory here
     % =========================================================================
-    defaultDir = '/Volumes/ANDREW_DATA/2026/Data/04_April'; 
+    defaultDir = ''; % enter directory here
     % =========================================================================
 
     % 1. Navigate to default directory and load data safely
