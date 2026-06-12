@@ -72,14 +72,14 @@ function AxoGraphViewer_v2()
     figBottom = (scrH - figH) / 2;
 
     %% Setup Figure and Layout
-    st.fig = figure('Name', 'AxoGraph Viewer v2 - Sweep #1', ...
+    st.fig = figure('Name', 'MatLabxoGraph v2 - Sweep #1', ...
                     'NumberTitle', 'off', ...
                     'Position', [figLeft, figBottom, figW, figH], ...
                     'DoubleBuffer', 'on', ...
                     'Visible', 'off'); 
 
     st.t = tiledlayout(st.fig, st.nChans, 1);
-    title(st.t, "AxoGraph Viewer v2");
+    title(st.t, "MatLabxoGraph v2");
     subtitle(st.t, "[< / >] Sweeps, [C] Chan, [L] List, [Q] Quit");
 
     st.ax = [];
@@ -238,7 +238,7 @@ function updatePlotDisplay(figHandle)
             end
             axis(st.ax(chan), 'auto');
         end
-        set(st.fig, 'Name', 'AxoGraph Viewer v2 - DISPLAYING AVERAGED TRACE ([E] Export, [L] Functions, [Any Key] Exit)');
+        set(st.fig, 'Name', 'MatLabxoGraph v2 - DISPLAYING AVERAGED TRACE ([E] Export, [L] Functions, [Any Key] Exit)');
 
     % BRANCH 2: Standard Overlay Mode View Window
     elseif st.is_overlay_mode
@@ -274,7 +274,7 @@ function updatePlotDisplay(figHandle)
             axis(st.ax(chan), 'auto');
         end
         
-        set(st.fig, 'Name', sprintf('AxoGraph Viewer v2 - OVERLAYING UNEXCLUDED SWEEPS (Active Channel: %s)', st.chan_names{st.activeChan}));
+        set(st.fig, 'Name', sprintf('MatLabxoGraph v2 - OVERLAYING UNEXCLUDED SWEEPS (Active Channel: %s)', st.chan_names{st.activeChan}));
         
     % BRANCH 3: Single Sweep Mode View Window (Standard Mode)
     else
@@ -309,7 +309,7 @@ function updatePlotDisplay(figHandle)
             axis(st.ax(chan), 'auto'); 
         end
         
-        set(st.fig, 'Name', sprintf('AxoGraph Viewer v2 - Sweep #%d/%d | Active Channel: %s%s', ...
+        set(st.fig, 'Name', sprintf('MatLabxoGraph v2 - Sweep #%d/%d | Active Channel: %s%s', ...
             st.i, st.nSweeps, st.chan_names{st.activeChan}, status_str));
     end
     drawnow limitrate;
@@ -433,7 +433,7 @@ function confirmAndResetData(mainFigHandle)
         st.data_signal = st.original_data_signal;
         set(mainFigHandle, 'UserData', st);
         updatePlotDisplay(mainFigHandle);
-        title(st.t, "AxoGraph Viewer v2 - Data Reset to Raw Original Matrix");
+        title(st.t, "MatLabxoGraph v2 - Data Reset to Raw Original Matrix");
     end
 end
 
