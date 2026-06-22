@@ -9,7 +9,7 @@ function AxoGraphViewer_v2()
     % =========================================================================
     % USER CONFIGURATION: Set your default data directory here
     % =========================================================================
-    defaultDir = ''; % enter directory here
+    defaultDir = ''; 
     % =========================================================================
 
     % 1. Navigate to default directory and load data safely
@@ -117,7 +117,6 @@ function myKeyPressCallback(src, event)
         keyPressed = event.Key;
     end
 
-    % Modified Intercept Layer to permit Function Menu routing during Averaging previews
     if st.is_previewing_average
         switch keyPressed
             case 'e'
@@ -325,7 +324,7 @@ function openFunctionListWindow(mainFigHandle)
     
     listFig = uifigure('Name', 'Available Functions', 'Position', [listLeft, listBottom, listW, listH]);
     uilabel(listFig, 'Text', 'Select a function to execute:', 'Position', [20, 445, 260, 20], 'FontWeight', 'bold');
-    functionNames = {'Average Traces'; 'Subtract Baseline'; 'Normalize Traces'; 'Low Pass Filter'; 'Calculate Peaks'; 'Reset to Imported Data'; 'Export Current Sweep to SVG'; 'Export Current Sweep to CSV'; 'Reset Axis Scaling'};
+    functionNames = {'Average Traces'; 'Subtract Baseline'; 'Normalize Traces'; 'Low Pass Filter'; 'Calculate Peaks'; 'Measure SD & AUC'; 'Reset to Imported Data'; 'Export Current Sweep to SVG'; 'Export Current Sweep to CSV'; 'Reset Axis Scaling'};
     uilistbox(listFig, 'Items', functionNames, 'Position', [20, 60, 260, 370], ...
         'ValueChangedFcn', @(src, event) functionSelectedCallback(src.Value, mainFigHandle));
     uibutton(listFig, 'Text', 'Close', 'Position', [100, 15, 100, 30], 'ButtonPushedFcn', @(src, event) delete(listFig));
@@ -344,6 +343,8 @@ function functionSelectedCallback(selectedFunction, mainFigHandle)
             lowPassFilter(mainFigHandle);
         case 'Calculate Peaks'
             calculatePeaks(mainFigHandle);
+        case 'Measure SD & AUC'
+            measureSDAndAUC(mainFigHandle);
         case 'Reset to Imported Data'
             confirmAndResetData(mainFigHandle);
         case 'Export Current Sweep to SVG'
@@ -552,7 +553,6 @@ function calculatePeaks(mainFigHandle)
     target_ax = st.ax(st.activeChan);
     prompt_str = sprintf('Enter time range to analyze peak/kinetics for %s:', current_chan_name);
     
-    % --- DYNAMIC PEAK DETECTION FOR DEFAULT WINDOW SELECTION ---
     if st.is_previewing_average
         sweep_data = st.avgData(:, st.activeChan);
     else
@@ -589,9 +589,8 @@ function calculatePeaks(mainFigHandle)
     end
     points_half_window = round(half_window_time / sampling_interval);
     
-    % Setup environment mapping branches for the preview window routing matrix
     if st.is_previewing_average
-        sweeps_to_process = 1; % Dummy execution index to loop exactly once
+        sweeps_to_process = 1; 
         windowTitle = sprintf('Metrics: Averaged Trace - Channel %s', current_chan_name);
         textW = 960; textH = 180;
     elseif st.is_overlay_mode
@@ -702,6 +701,86 @@ function calculatePeaks(mainFigHandle)
                'FontName', 'Courier', 'FontSize', 11, 'Editable', 'off');
 end
 
+%% --- NEW FUNCTION: MEASURE SIGNAL STANDARD DEVIATION & AREA UNDER THE CURVE ---
+function measureSDAndAUC(mainFigHandle)
+    st = get(mainFigHandle, 'UserData');
+    current_chan_name = st.chan_names{st.activeChan};
+    target_ax = st.ax(st.activeChan);
+    
+    % 1. Determine Output Metrics Structural Label Units
+    if contains(lower(current_chan_name), 'current') || contains(lower(current_chan_name), 'in')
+        sd_unit = "pA";
+        auc_unit = "pA*s";
+    else
+        sd_unit = "Units";
+        auc_unit = "Units*s";
+    end
+
+    % 2. Sequential Acquisition Prompt A: Standard Deviation (Noise Tracking) Window
+    prompt_sd = sprintf('Enter time range to calculate Noise Standard Deviation for %s:', current_chan_name);
+    [range_sd, success_sd] = selectTimeRangeWithShading(mainFigHandle, target_ax, prompt_sd, 'Select Standard Deviation Window', '0.12 - 0.40');
+    if ~success_sd, return; end
+    
+    % 3. Sequential Acquisition Prompt B: Area Under the Curve (Charge Tracking) Window
+    prompt_auc = sprintf('Enter time range to calculate Area Under the Curve (AUC) for %s:', current_chan_name);
+    [range_auc, success_auc] = selectTimeRangeWithShading(mainFigHandle, target_ax, prompt_auc, 'Select Area Under Curve (AUC) Window', '0.60 - 1.00');
+    if ~success_auc, return; end
+    
+    % Map targeted logic indices profiles across array structures
+    sd_indices = find(st.data_time >= range_sd(1) & st.data_time <= range_sd(2));
+    auc_indices = find(st.data_time >= range_auc(1) & st.data_time <= range_auc(2));
+    
+    % 4. Establish Application Mode View Iterations Matrix Processing 
+    if st.is_previewing_average
+        sweeps_to_process = 1; 
+        windowTitle = sprintf('Statistical Metrics: Averaged Trace - Channel %s', current_chan_name);
+        textW = 550; textH = 180;
+    elseif st.is_overlay_mode
+        sweeps_to_process = setdiff(1:st.nSweeps, st.exclude_sweeps);
+        windowTitle = sprintf('Statistical Overlay Metrics: Channel %s', current_chan_name);
+        textW = 550; textH = 340; 
+    else
+        sweeps_to_process = st.i;
+        windowTitle = sprintf('Statistical Metrics: Sweep %d', st.i);
+        textW = 550; textH = 180;
+    end
+    
+    % Build output table buffer
+    reportStr = string("");
+    reportStr = reportStr + sprintf('TRACE\t\tSD (%s)\t\tAUC (%s)\n', sd_unit, auc_unit);
+    reportStr = reportStr + sprintf('-------------------------------------------------------------\n');
+    
+    for swIdx = sweeps_to_process
+        if st.is_previewing_average
+            full_y_active = st.avgData(:, st.activeChan);
+            row_label = "AVERAGE";
+        else
+            col_idx = getTargetColumnIndex(swIdx, st.activeChan, st.nChans);
+            full_y_active = st.data_signal(:, col_idx);
+            row_label = sprintf('Sweep %d', swIdx);
+        end
+        
+        % Mathematical computation block
+        val_sd = std(full_y_active(sd_indices));
+        val_auc = trapz(st.data_time(auc_indices), full_y_active(auc_indices));
+        
+        reportStr = reportStr + sprintf('%s\t\t%.6f\t\t%.6f\n', row_label, val_sd, val_auc);
+    end
+    
+    % Clear any dangling evaluation shadows and render data matrix
+    delete(findall(mainFigHandle, 'Tag', 'calc_shade'));
+    drawnow;
+    
+    % 5. Spawn Formatted Presentation View Terminal Windows Window
+    mainPos = get(mainFigHandle, 'Position'); 
+    textLeft = mainPos(1) + mainPos(3) + 10; 
+    textBottom = mainPos(2) + (mainPos(4) - textH)/2; 
+    
+    metricsFig = uifigure('Name', windowTitle, 'Position', [textLeft, textBottom, textW, textH]);
+    uitextarea(metricsFig, 'Value', reportStr, 'Position', [10, 10, textW-20, textH-20], ...
+               'FontName', 'Courier', 'FontSize', 11, 'Editable', 'off');
+end
+
 %% --- Core Interpolation Sub-Routine Function ---
 function [rise_duration, half_width, decay_time] = executeInterpolation(rise_y, rise_t, decay_y, decay_t, peak_amplitude, peak_time, is_positive_peak)
     rise_duration = NaN; half_width = NaN; decay_time = NaN;
@@ -746,7 +825,6 @@ function exportCurrentSweepToCSV(data_time, data_signal, i, nChans, chan_names)
     end
 end
 
-% Graphic export routing engine configuration module
 function exportCurrentLayoutAsSVG(layoutHandle, sweepNumber)
     [filename, pathname] = uiputfile('*.svg', 'Export to SVG', sprintf('AxoGraph_Sweep_%d.svg', sweepNumber));
     if ~isequal(filename, 0)
